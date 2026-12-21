@@ -6,7 +6,15 @@ Formato de cada entrada: versión, fecha, detalle de cambios (qué se modificó,
 
 ---
 
-## v3.5 (copia de trabajo, pendiente de subir) · 2026-11-17
+## v3.5.1 · 2026-12-21 (subida al repositorio)
+
+Rendimiento con pliegos grandes (3400 ítems). Sin cambios en cálculos, exportaciones ni división.
+
+- **Carga de presupuestos (JSON):** la tabla ya no se renumera por cada fila. Con 3400 ítems bajó de unos 13 s a unos 1,3 s.
+- **Importación Excel/CSV:** la tabla se oculta mientras se arman las filas, así el navegador no recalcula el diseño por cada fila. Con 3400 filas bajó de unos 13,5 s a unos 1,4 s de cálculo; queda un dibujado único (unos 4 s en la prueba).
+- **Renumeración:** al agregar una fila solo se numera la nueva; al eliminar o al cambiar el orden se renumera todo.
+
+## v3.5 · 2026-11-17 (subida al repositorio, commit 2f145ff)
 
 Dividir un pliego entre varios usuarios y unificarlo después.
 

@@ -358,7 +358,7 @@
     <div class="bg-[#111827] px-4 py-1 text-[11px] text-gray-400 flex justify-between items-center border-b border-gray-800 select-none">
       <div class="flex items-center gap-2">
         <i class="fa-solid fa-calculator text-[#0078d4]"></i>
-        <span id="etiquetaVersion" class="font-semibold text-gray-300">Generador de Presupuestos v3.5</span>
+        <span id="etiquetaVersion" class="font-semibold text-gray-300">Generador de Presupuestos v3.5.1</span>
       </div>
       <div class="flex items-center gap-2 text-xs">
         <span id="indicadorRed" class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Conexión a internet"></span>
@@ -1445,7 +1445,7 @@
 
       tbody.appendChild(tr);
       if (datos) calcularFila(tr);
-      actualizarIndices();
+      tr.querySelector('.row-index').textContent = numFila;   // la fila nueva va al final: no hace falta renumerar todo
       return tr;
     }
 
@@ -1488,7 +1488,7 @@
       const filas = document.querySelectorAll('#tbodyPresupuesto tr');
       filas.forEach((tr, index) => {
         const tdIdx = tr.querySelector('.row-index');
-        if (tdIdx) tdIdx.innerText = index + 1;
+        if (tdIdx && tdIdx.textContent !== String(index + 1)) tdIdx.textContent = index + 1;
       });
     }
 
@@ -2315,7 +2315,13 @@ const ANCHO_HELV_BOLD=[278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 58
         document.getElementById('tbodyPresupuesto').innerHTML = '';
         pliegoIdActual = null;
         let completados = 0;
-        items.forEach(item => { const tr = agregarFila(item); if (completarDesdeCatalogo(tr)) completados++; });
+        // La tabla queda oculta mientras se arman las filas: el navegador no recalcula el diseño
+        // por cada fila (con pliegos grandes eso era lo que dejaba la página sin respuesta).
+        const tbodyImport = document.getElementById('tbodyPresupuesto');
+        tbodyImport.style.display = 'none';
+        try {
+          for (const item of items) { const tr = agregarFila(item); if (completarDesdeCatalogo(tr)) completados++; }
+        } finally { tbodyImport.style.display = ''; }
         recalcularPresupuestoCompleto(); programarAutosave();
         const conCodigo = items.some(it => String(it.codigo == null ? '' : it.codigo).trim() !== '');
         const catalogoVacio = Object.keys(mapaProductosGitHub).length === 0;
