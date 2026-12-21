@@ -358,7 +358,7 @@
     <div class="bg-[#111827] px-4 py-1 text-[11px] text-gray-400 flex justify-between items-center border-b border-gray-800 select-none">
       <div class="flex items-center gap-2">
         <i class="fa-solid fa-calculator text-[#0078d4]"></i>
-        <span id="etiquetaVersion" class="font-semibold text-gray-300">Generador de Presupuestos v3.5.1</span>
+        <span id="etiquetaVersion" class="font-semibold text-gray-300">Generador de Presupuestos v3.5.2</span>
       </div>
       <div class="flex items-center gap-2 text-xs">
         <span id="indicadorRed" class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Conexión a internet"></span>
@@ -559,13 +559,14 @@
       </select>
       <input type="number" id="globalValor" step="0.01" placeholder="Valor %" class="win-input-group !w-24 font-mono">
       <button onclick="aplicarReemplazoGlobal()" class="win-btn win-btn-primary text-xs">
-        <i class="fa-solid fa-check"></i> Aplicar a filas visibles
+        <i class="fa-solid fa-check"></i> Aplicar a filas filtradas
       </button>
       <button id="btnDeshacerGlobal" onclick="deshacerReemplazoGlobal()" class="hidden win-btn text-xs">
         <i class="fa-solid fa-rotate-left"></i> Deshacer
       </button>
     </div>
 
+    <div id="paginasArriba" class="mb-2"><div class="flex flex-wrap items-center gap-2 text-xs win-card p-2 no-print"><button class="win-btn text-xs pag-ant" onclick="cambiarPagina(-1)"><i class="fa-solid fa-chevron-left"></i> Anterior</button><span class="pag-texto font-mono">Página 1 de 1</span><button class="win-btn text-xs pag-sig" onclick="cambiarPagina(1)">Siguiente <i class="fa-solid fa-chevron-right"></i></button><label class="ml-auto flex items-center gap-1">Filas por página <select class="cell-input pag-tam" onchange="cambiarTamanoPagina(this.value)"><option value="100">100</option><option value="200" selected>200</option><option value="500">500</option></select></label></div></div>
     <!-- Grilla DataGrid -->
     <div class="win-card overflow-hidden">
       <div class="overflow-x-auto table-scroll">
@@ -648,6 +649,7 @@
         </table>
       </div>
     </div>
+    <div id="paginasAbajo" class="mt-2"><div class="flex flex-wrap items-center gap-2 text-xs win-card p-2 no-print"><button class="win-btn text-xs pag-ant" onclick="cambiarPagina(-1)"><i class="fa-solid fa-chevron-left"></i> Anterior</button><span class="pag-texto font-mono">Página 1 de 1</span><button class="win-btn text-xs pag-sig" onclick="cambiarPagina(1)">Siguiente <i class="fa-solid fa-chevron-right"></i></button><label class="ml-auto flex items-center gap-1">Filas por página <select class="cell-input pag-tam" onchange="cambiarTamanoPagina(this.value)"><option value="100">100</option><option value="200" selected>200</option><option value="500">500</option></select></label></div></div>
 
     <!-- KPIs -->
     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mt-4">
@@ -1446,6 +1448,7 @@
       tbody.appendChild(tr);
       if (datos) calcularFila(tr);
       tr.querySelector('.row-index').textContent = numFila;   // la fila nueva va al final: no hace falta renumerar todo
+      if (!datos) irAUltimaPagina();
       return tr;
     }
 
@@ -1480,6 +1483,7 @@
       if ((!filaVacia(tr) || (tr.dataset.memo || '').trim()) && !confirm('¿Eliminar este ítem del presupuesto?')) return;
       tr.remove();
       actualizarIndices();
+      refrescarPaginacion();
       calcularTotalesGenerales();
       programarAutosave();
     }
@@ -1639,11 +1643,15 @@
       }
 
       const filas = document.querySelectorAll('#tbodyPresupuesto tr');
+      const afectadas = Array.from(filas).filter(tr => tr.dataset.oculta !== '1' && tr.querySelector('.' + campo)).length;
+      if (!afectadas) { mostrarToast('No hay filas filtradas para cambiar.', 'alerta'); return; }
+      const nombreCampo = document.getElementById('globalCampo').selectedOptions[0].text;
+      if (!confirm(`Se van a cambiar ${afectadas} fila(s) (${nombreCampo}) al valor ${valor}. ¿Continuar?`)) return;
       let modificadas = 0;
       const cambiosPrevios = [];
 
       filas.forEach(tr => {
-        if (tr.style.display === 'none') return;
+        if (tr.dataset.oculta === '1') return;
         const celda = tr.querySelector('.' + campo);
         if (celda) {
           cambiosPrevios.push({ tr, valorAnterior: celda.value });
@@ -1693,9 +1701,52 @@
             if (!valorCelda.includes(valorFiltro)) esVisible = false;
           }
         });
-        tr.style.display = esVisible ? '' : 'none';
+        tr.dataset.oculta = esVisible ? '' : '1';
       });
+      paginaActual = 1;
+      refrescarPaginacion();
       calcularTotalesGenerales();
+    }
+
+    // ---- Paginación: todas las filas siguen en el DOM; solo se muestran las de la página actual ----
+    let paginaActual = 1;
+    let filasPorPagina = 200;
+    function filasVisiblesPresupuesto() {   // las que no están ocultas por filtro
+      return Array.from(document.querySelectorAll('#tbodyPresupuesto tr')).filter(tr => tr.dataset.oculta !== '1');
+    }
+    function totalPaginas() {
+      return Math.max(1, Math.ceil(filasVisiblesPresupuesto().length / filasPorPagina));
+    }
+    function refrescarPaginacion() {
+      const filas = document.querySelectorAll('#tbodyPresupuesto tr');
+      const visibles = filasVisiblesPresupuesto();
+      const total = Math.max(1, Math.ceil(visibles.length / filasPorPagina));
+      paginaActual = Math.min(Math.max(1, paginaActual), total);
+      const ini = (paginaActual - 1) * filasPorPagina;
+      const enPagina = new Set(visibles.slice(ini, ini + filasPorPagina));
+      filas.forEach(tr => {
+        const mostrar = enPagina.has(tr);
+        if ((tr.style.display !== 'none') !== mostrar) tr.style.display = mostrar ? '' : 'none';
+      });
+      document.querySelectorAll('.pag-texto').forEach(el => { el.textContent = `Página ${paginaActual} de ${total} · ${visibles.length} ítem(s)`; });
+      document.querySelectorAll('.pag-ant').forEach(b => { b.disabled = paginaActual <= 1; });
+      document.querySelectorAll('.pag-sig').forEach(b => { b.disabled = paginaActual >= total; });
+      document.querySelectorAll('.pag-tam').forEach(sel => { sel.value = String(filasPorPagina); });
+    }
+    function irAUltimaPagina() {
+      paginaActual = totalPaginas();
+      refrescarPaginacion();
+    }
+    function cambiarPagina(delta) {
+      paginaActual += delta;
+      refrescarPaginacion();
+      const tabla = document.getElementById('tablaPresupuesto');
+      if (tabla && tabla.getBoundingClientRect().top < 0) tabla.scrollIntoView({ block: 'start' });
+    }
+    function cambiarTamanoPagina(valor) {
+      filasPorPagina = parseInt(valor, 10) || 200;
+      paginaActual = 1;
+      refrescarPaginacion();
     }
 
     function limpiarFiltros() {
@@ -1716,7 +1767,7 @@
       let sumaCantidad = 0, sumaLista = 0, sumaCosto = 0, sumaVenta = 0;
 
       document.querySelectorAll('#tbodyPresupuesto tr').forEach(tr => {
-        if (tr.style.display === 'none' || filaVacia(tr)) return; // filas ocultas por filtro o vacías no suman
+        if (tr.dataset.oculta === '1' || filaVacia(tr)) return; // filas ocultas por filtro o vacías no suman
 
         const cantidad = leerNumero(tr.querySelector('.col-cantidad'));
         sumaCantidad += cantidad;
@@ -1894,14 +1945,41 @@
         const indice = Array.prototype.indexOf.call(tr.children, td);
         let fila = tr.nextElementSibling;
         while (fila) {
-          const destino = campoEn(fila, indice);
+          const destino = fila.style.display !== 'none' ? campoEn(fila, indice) : null;
           if (destino && !destino.readOnly) { destino.focus(); if (destino.select) destino.select(); return; }
           fila = fila.nextElementSibling;
         }
-        // Última fila: se agrega una nueva en la misma columna
+        // Última fila de la página: si hay otra página, se pasa a ella
+        if (paginaActual < totalPaginas()) {
+          paginaActual++; refrescarPaginacion();
+          const primera = Array.from(tbody.children).find(r => r.style.display !== 'none');
+          const dest = primera && campoEn(primera, indice);
+          if (dest && !dest.readOnly) { dest.focus(); if (dest.select) dest.select(); }
+          return;
+        }
+        // Última fila del presupuesto: se agrega una nueva en la misma columna (queda en la última página)
         agregarFila();
         const destino = campoEn(tbody.lastElementChild, indice);
         if (destino && !destino.readOnly) destino.focus();
+      });
+
+      // Tab en el último campo de la última fila de la página: pasa a la primera fila de la página siguiente
+      tbody.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+        const campo = e.target;
+        if (!campo.matches || !campo.matches('input, select')) return;
+        const tr = campo.closest('tr');
+        if (!tr) return;
+        const campos = Array.from(tr.querySelectorAll('input, select')).filter(c => !c.readOnly && !c.disabled);
+        if (!campos.length || campos[campos.length - 1] !== campo) return;
+        let hayMasEnPagina = false;
+        for (let f = tr.nextElementSibling; f; f = f.nextElementSibling) { if (f.style.display !== 'none') { hayMasEnPagina = true; break; } }
+        if (hayMasEnPagina || paginaActual >= totalPaginas()) return;   // el navegador resuelve el Tab normalmente
+        e.preventDefault();
+        paginaActual++; refrescarPaginacion();
+        const primera = Array.from(tbody.children).find(r => r.style.display !== 'none');
+        const dest = primera && Array.from(primera.querySelectorAll('input, select')).find(c => !c.readOnly && !c.disabled);
+        if (dest) { dest.focus(); if (dest.select) dest.select(); }
       });
     })();
 
@@ -2322,6 +2400,7 @@ const ANCHO_HELV_BOLD=[278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 58
         try {
           for (const item of items) { const tr = agregarFila(item); if (completarDesdeCatalogo(tr)) completados++; }
         } finally { tbodyImport.style.display = ''; }
+        paginaActual = 1; refrescarPaginacion();
         recalcularPresupuestoCompleto(); programarAutosave();
         const conCodigo = items.some(it => String(it.codigo == null ? '' : it.codigo).trim() !== '');
         const catalogoVacio = Object.keys(mapaProductosGitHub).length === 0;
@@ -2616,6 +2695,7 @@ const ANCHO_HELV_BOLD=[278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 58
       pliegoIdActual = backup.pliegoId || null;
       parteActiva = backup.tipo === 'parte_presupuesto' ? { pliegoId: backup.pliegoId, parte: String(backup.parte) } : null;
       aplicarModoParte();
+      paginaActual = 1; refrescarPaginacion();
       recalcularPresupuestoCompleto();
     }
 
@@ -2708,6 +2788,7 @@ const ANCHO_HELV_BOLD=[278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 58
       document.querySelectorAll('#filaFiltros input').forEach(input => input.value = '');
       ultimoReemplazoGlobal = null;
       document.getElementById('btnDeshacerGlobal').classList.add('hidden');
+      paginaActual = 1;
       agregarMultiplesFilas(8);
       calcularTotalesGenerales();
       guardarAutosave();

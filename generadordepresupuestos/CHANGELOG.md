@@ -6,6 +6,17 @@ Formato de cada entrada: versión, fecha, detalle de cambios (qué se modificó,
 
 ---
 
+## v3.5.2 · 2026-12-21 (subida al repositorio)
+
+Tabla paginada para pliegos grandes.
+
+- **Paginación:** 200 filas por página (selector de 100, 200 o 500). Barra de páginas arriba y abajo de la tabla. Todas las filas siguen en memoria: totales, exportaciones y división incluyen todo el presupuesto.
+- **Filtros:** se aplican a todo el presupuesto y vuelven a la página 1.
+- **Reemplazo global:** actúa sobre todas las filas filtradas (también las de otras páginas). Pide confirmación con la cantidad de filas. El botón dice "Aplicar a filas filtradas".
+- **Navegación:** agregar un ítem lleva a la última página. Eliminar la última fila de una página vuelve a la anterior. Tab o Enter en la última fila de una página pasan a la página siguiente.
+- **Abrir o importar:** la tabla empieza en la página 1.
+- Pruebas: 14 verificaciones de paginación con 3400 ítems, todas OK.
+
 ## v3.5.1 · 2026-12-21 (subida al repositorio)
 
 Rendimiento con pliegos grandes (3400 ítems). Sin cambios en cálculos, exportaciones ni división.
