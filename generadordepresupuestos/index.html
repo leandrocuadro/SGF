@@ -358,7 +358,7 @@
     <div class="bg-[#111827] px-4 py-1 text-[11px] text-gray-400 flex justify-between items-center border-b border-gray-800 select-none">
       <div class="flex items-center gap-2">
         <i class="fa-solid fa-calculator text-[#0078d4]"></i>
-        <span id="etiquetaVersion" class="font-semibold text-gray-300">Generador de Presupuestos v3.5.2</span>
+        <span id="etiquetaVersion" class="font-semibold text-gray-300">Generador de Presupuestos v3.6.1</span>
       </div>
       <div class="flex items-center gap-2 text-xs">
         <span id="indicadorRed" class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Conexión a internet"></span>
@@ -423,8 +423,8 @@
             <button type="button" onclick="exportarPDF(true)" class="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-gray-700 hover:bg-[#e5f3ff] transition-colors text-left border-t border-gray-100">
               <i class="fa-solid fa-eye text-red-600 w-4 text-center"></i> Vista previa PDF
             </button>
-            <button type="button" onclick="exportarCSV()" class="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-gray-700 hover:bg-[#e5f3ff] transition-colors text-left border-t border-gray-100">
-              <i class="fa-solid fa-file-csv text-emerald-600 w-4 text-center"></i> Exportar CSV
+            <button type="button" onclick="exportarExcel()" class="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-gray-700 hover:bg-[#e5f3ff] transition-colors text-left border-t border-gray-100">
+              <i class="fa-solid fa-file-excel text-emerald-600 w-4 text-center"></i> Exportar Excel (.xlsx)
             </button>
           </div>
         </div>
@@ -556,6 +556,7 @@
         <option value="col-margen">Margen</option>
         <option value="col-marca">Marca</option>
         <option value="col-origen">Proveedor</option>
+        <option value="col-memo">Memo</option>
       </select>
       <input type="number" id="globalValor" step="0.01" placeholder="Valor %" class="win-input-group !w-24 font-mono">
       <button onclick="aplicarReemplazoGlobal()" class="win-btn win-btn-primary text-xs">
@@ -602,7 +603,7 @@
 
             <!-- Fila de Filtros -->
             <tr id="filaFiltros" class="bg-[#f9fafb] text-[11px] no-print">
-              <td class="p-1 text-center text-gray-400"><i class="fa-solid fa-filter text-[10px]"></i></td>
+              <td class="p-1"><input type="text" data-col="row-index" oninput="filtrarTabla()" placeholder="#" class="cell-input text-center"></td>
               <td class="p-1"><input type="text" data-col="col-nroitem" oninput="filtrarTabla()" placeholder="Filtrar..." class="cell-input text-center"></td>
               <td class="p-1"><input type="text" data-col="col-cantidad" oninput="filtrarTabla()" placeholder="Filtrar..." class="cell-input text-center"></td>
               <td class="p-1"><input type="text" data-col="col-codigo" oninput="filtrarTabla()" placeholder="Filtrar..." class="cell-input"></td>
@@ -677,7 +678,6 @@
         <div>
           <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">Ganancia Estimada</p>
           <p id="kpiGanancia" class="text-xl font-bold text-teal-700 font-mono mt-0.5">$ 0.00</p>
-          <p id="kpiMargenVenta" class="text-[10px] text-gray-500 font-mono">Margen s/venta: 0.0%</p>
         </div>
         <div class="p-2.5 bg-teal-50 text-teal-700 rounded-sm">
           <i class="fa-solid fa-chart-line text-lg"></i>
@@ -1309,16 +1309,7 @@
       if (!filaFilaSeleccionadaMemo) return;
       const texto = document.getElementById('textoMemo').value.trim();
 
-      filaFilaSeleccionadaMemo.dataset.memo = texto;
-      const btnMemo = filaFilaSeleccionadaMemo.querySelector('.btn-memo');
-
-      if (texto) {
-        btnMemo.classList.add('btn-memo-active');
-        btnMemo.title = `Ver/Editar Memo: "${texto.substring(0,30)}..."`;
-      } else {
-        btnMemo.classList.remove('btn-memo-active');
-        btnMemo.title = "Agregar/Editar Memo";
-      }
+      setMemoFila(filaFilaSeleccionadaMemo, texto);
 
       cerrarModalMemo();
       mostrarToast(typeof mensaje === 'string' ? mensaje : "Nota interna guardada.", "exito");
@@ -1614,9 +1605,9 @@
       const campo = document.getElementById('globalCampo').value;
       const valorInput = document.getElementById('globalValor');
 
-      if (campo === 'col-origen' || campo === 'col-marca') {
+      if (campo === 'col-origen' || campo === 'col-marca' || campo === 'col-memo') {
         valorInput.type = 'text';
-        valorInput.placeholder = campo === 'col-marca' ? 'Ej: Stanley' : 'Ej: Nacional';
+        valorInput.placeholder = campo === 'col-marca' ? 'Ej: Stanley' : campo === 'col-memo' ? 'Ej: Consultar stock' : 'Ej: Nacional';
       } else {
         valorInput.type = 'number';
         valorInput.placeholder = 'Valor %';
@@ -1624,11 +1615,40 @@
       valorInput.value = '';
     }
 
+    // Campos del reemplazo global: el memo se guarda en la fila (no es un input)
+    function tieneCampoFila(tr, campo) {
+      return campo === 'col-memo' || !!tr.querySelector('.' + campo);
+    }
+    function valorCampoFila(tr, campo) {
+      if (campo === 'col-memo') return tr.dataset.memo || '';
+      const c = tr.querySelector('.' + campo);
+      return c ? c.value : '';
+    }
+    function fijarCampoFila(tr, campo, valor) {
+      if (campo === 'col-memo') { setMemoFila(tr, valor); return; }
+      const c = tr.querySelector('.' + campo);
+      if (!c) return;
+      c.value = valor;
+      calcularFila(tr);
+    }
+    function setMemoFila(tr, texto) {
+      tr.dataset.memo = (texto || '').trim();
+      const btn = tr.querySelector('.btn-memo');
+      if (!btn) return;
+      if (tr.dataset.memo) {
+        btn.classList.add('btn-memo-active');
+        btn.title = `Ver/Editar Memo: "${tr.dataset.memo.substring(0,30)}..."`;
+      } else {
+        btn.classList.remove('btn-memo-active');
+        btn.title = "Agregar/Editar Memo";
+      }
+    }
+
     function aplicarReemplazoGlobal() {
       const campo = document.getElementById('globalCampo').value;
       const valorInput = document.getElementById('globalValor');
       const valor = valorInput.value;
-      const esTexto = campo === 'col-origen' || campo === 'col-marca';
+      const esTexto = campo === 'col-origen' || campo === 'col-marca' || campo === 'col-memo';
 
       if (valor === '' || (!esTexto && isNaN(parseFloat(valor)))) {
         mostrarToast("Ingresá un valor válido.", "alerta");
@@ -1643,7 +1663,7 @@
       }
 
       const filas = document.querySelectorAll('#tbodyPresupuesto tr');
-      const afectadas = Array.from(filas).filter(tr => tr.dataset.oculta !== '1' && tr.querySelector('.' + campo)).length;
+      const afectadas = Array.from(filas).filter(tr => tr.dataset.oculta !== '1' && tieneCampoFila(tr, campo)).length;
       if (!afectadas) { mostrarToast('No hay filas filtradas para cambiar.', 'alerta'); return; }
       const nombreCampo = document.getElementById('globalCampo').selectedOptions[0].text;
       if (!confirm(`Se van a cambiar ${afectadas} fila(s) (${nombreCampo}) al valor ${valor}. ¿Continuar?`)) return;
@@ -1652,11 +1672,9 @@
 
       filas.forEach(tr => {
         if (tr.dataset.oculta === '1') return;
-        const celda = tr.querySelector('.' + campo);
-        if (celda) {
-          cambiosPrevios.push({ tr, valorAnterior: celda.value });
-          celda.value = valor;
-          calcularFila(tr);
+        if (tieneCampoFila(tr, campo)) {
+          cambiosPrevios.push({ tr, valorAnterior: valorCampoFila(tr, campo) });
+          fijarCampoFila(tr, campo, valor);
           modificadas++;
         }
       });
@@ -1673,13 +1691,7 @@
     function deshacerReemplazoGlobal() {
       if (!ultimoReemplazoGlobal) return;
       const { campo, cambios } = ultimoReemplazoGlobal;
-      cambios.forEach(({ tr, valorAnterior }) => {
-        const celda = tr.querySelector('.' + campo);
-        if (celda) {
-          celda.value = valorAnterior;
-          calcularFila(tr);
-        }
-      });
+      cambios.forEach(({ tr, valorAnterior }) => fijarCampoFila(tr, campo, valorAnterior));
       calcularTotalesGenerales();
       ultimoReemplazoGlobal = null;
       document.getElementById('btnDeshacerGlobal').classList.add('hidden');
@@ -1697,8 +1709,9 @@
           const valorFiltro = input.value.trim().toLowerCase();
           if (valorFiltro && colClass) {
             const celdaInput = tr.querySelector('.' + colClass);
-            const valorCelda = celdaInput ? celdaInput.value.toString().toLowerCase() : '';
-            if (!valorCelda.includes(valorFiltro)) esVisible = false;
+            const valorCelda = celdaInput ? ('value' in celdaInput ? celdaInput.value : celdaInput.textContent).toString().toLowerCase() : '';
+            const coincide = colClass === 'row-index' ? valorCelda.trim() === valorFiltro : valorCelda.includes(valorFiltro);   // # exacto; el resto, contiene
+            if (!coincide) esVisible = false;
           }
         });
         tr.dataset.oculta = esVisible ? '' : '1';
@@ -1778,7 +1791,6 @@
 
       const ganancia = sumaVenta - sumaCosto;
       const margenSobreCosto = sumaCosto > 0 ? (ganancia / sumaCosto) * 100 : 0;
-      const margenSobreVenta = sumaVenta > 0 ? (ganancia / sumaVenta) * 100 : 0;
       const fmt = n => `${sim} ${n.toFixed(2)}`;
 
       document.getElementById('totalCostoNetoUnit').innerText = fmt(sumaCosto);
@@ -1789,7 +1801,6 @@
       document.getElementById('kpiCosto').innerText = fmt(sumaCosto);
       document.getElementById('kpiVenta').innerText = fmt(sumaVenta);
       document.getElementById('kpiGanancia').innerText = fmt(ganancia);
-      document.getElementById('kpiMargenVenta').innerText = `Margen s/venta: ${margenSobreVenta.toFixed(1)}%`;
       actualizarAvisoCotizaciones();   // el aviso también aparece al cambiar la moneda de una sola fila
     }
 
@@ -1862,52 +1873,120 @@
     function normalizarEncabezado(v) {
       return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
     }
-    function exportarCSV() {
+    // ---- Exportación a Excel con formato de tabla (ExcelJS se carga solo al exportar) ----
+    let promesaExcelJS = null;
+    function cargarExcelJS() {
+      if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+      if (!promesaExcelJS) promesaExcelJS = new Promise((resolver, rechazar) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+        s.onload = () => window.ExcelJS ? resolver(window.ExcelJS) : rechazar(new Error('ExcelJS no disponible'));
+        s.onerror = () => { promesaExcelJS = null; rechazar(new Error('No se pudo cargar ExcelJS')); };
+        document.head.appendChild(s);
+      });
+      return promesaExcelJS;
+    }
+
+    // Exporta el presupuesto a Excel (.xlsx) con formato de tabla sobrio.
+    // Encabezados con color y negrita; filas alternadas en dos tonos; importes alineados a la derecha;
+    // Costo Neto y Precio de Venta destacados; el Memo no se ajusta para no alterar el alto de las filas.
+    async function exportarExcel() {
       cerrarDropdowns();
       if (!validarClienteObligatorio()) return;
-      const columnas = [
-        ['Ítem', '.col-nroitem'], ['Cantidad', '.col-cantidad'], ['Código', '.col-codigo'],
-        ['Detalle Artículo', '.col-detalle'], ['Marca', '.col-marca'], ['Solicitud Cliente', '.col-solicitud'], ['Observaciones', '.col-obs'],
-        ['Precio Lista', '.col-precio'], ['Moneda Costo', '.col-monedafila'],
-        ['Descuento 1 %', '.col-d1'], ['Descuento 2 %', '.col-d2'], ['Descuento 3 %', '.col-d3'],
-        ['Descuento 4 %', '.col-d4'], ['Descuento 5 %', '.col-d5'],
-        ['Costo Neto Unit.', '.col-costo'], ['Margen %', '.col-margen'],
-        ['Precio Venta Unit.', '.col-venta'], ['Total Precio Venta', '.col-totventa'],
-        ['Proveedor', '.col-origen'], ['Código Cliente A', '.col-codcliente'],
-        ['Código Cliente B', '.col-codcliente2'], ['Memo', null]
-      ];
-      const numericas = ['.col-cantidad','.col-d1','.col-d2','.col-d3','.col-d4','.col-d5','.col-margen'];
-      // Importes con 2 decimales. Precio Lista lleva su símbolo porque cada fila puede tener otra moneda.
-      // Costo Neto, Precio Venta y Total son solo números (Excel los suma) y la moneda va en el encabezado.
+      let E;
+      try { E = await cargarExcelJS(); }
+      catch (e) { mostrarToast('No se pudo cargar la biblioteca de Excel. Revisá la conexión.', 'alerta'); return; }
+
       const simboloCSV = m => ({ '$': '$', USD: 'U$S', DIVISA: 'U$S', EUR: '€' }[m] || '$');
-      const importesFila = ['.col-precio'];
-      const importesPresupuesto = ['.col-costo', '.col-venta', '.col-totventa'];
-      const encabezado = col => importesPresupuesto.includes(col[1]) ? col[0] + ' (' + simboloCSV(monedaActual) + ')' : col[0];
-      const lineas = [columnas.map(col => csvCell(encabezado(col))).join(';')];
-      let exportadas = 0;
+      // tipo: texto | numero | importe | memo ; destacado: columnas principales
+      const columnas = [
+        { titulo: 'Ítem', sel: '.col-nroitem', tipo: 'texto', ancho: 8 },
+        { titulo: 'Cantidad', sel: '.col-cantidad', tipo: 'numero', ancho: 10 },
+        { titulo: 'Código', sel: '.col-codigo', tipo: 'texto', ancho: 14 },
+        { titulo: 'Detalle Artículo', sel: '.col-detalle', tipo: 'texto', ancho: 42 },
+        { titulo: 'Marca', sel: '.col-marca', tipo: 'texto', ancho: 14 },
+        { titulo: 'Solicitud Cliente', sel: '.col-solicitud', tipo: 'texto', ancho: 24 },
+        { titulo: 'Observaciones', sel: '.col-obs', tipo: 'texto', ancho: 26 },
+        { titulo: 'Precio Lista', sel: '.col-precio', tipo: 'importe', ancho: 15 },
+        { titulo: 'Moneda Costo', sel: '.col-monedafila', tipo: 'texto', ancho: 12 },
+        { titulo: 'Descuento 1 %', sel: '.col-d1', tipo: 'numero', ancho: 12 },
+        { titulo: 'Descuento 2 %', sel: '.col-d2', tipo: 'numero', ancho: 12 },
+        { titulo: 'Descuento 3 %', sel: '.col-d3', tipo: 'numero', ancho: 12 },
+        { titulo: 'Descuento 4 %', sel: '.col-d4', tipo: 'numero', ancho: 12 },
+        { titulo: 'Descuento 5 %', sel: '.col-d5', tipo: 'numero', ancho: 12 },
+        { titulo: 'Costo Neto Unit.', sel: '.col-costo', tipo: 'importe', destacado: true, ancho: 16, tituloMoneda: true },
+        { titulo: 'Margen %', sel: '.col-margen', tipo: 'numero', ancho: 11 },
+        { titulo: 'Precio Venta Unit.', sel: '.col-venta', tipo: 'importe', destacado: true, ancho: 17, tituloMoneda: true },
+        { titulo: 'Total Precio Venta', sel: '.col-totventa', tipo: 'importe', destacado: true, ancho: 18, tituloMoneda: true },
+        { titulo: 'Proveedor', sel: '.col-origen', tipo: 'texto', ancho: 16 },
+        { titulo: 'Código Cliente A', sel: '.col-codcliente', tipo: 'texto', ancho: 16 },
+        { titulo: 'Código Cliente B', sel: '.col-codcliente2', tipo: 'texto', ancho: 16 },
+        { titulo: 'Memo', sel: null, tipo: 'memo', ancho: 36 }
+      ];
+
+      const filasDatos = [];
       document.querySelectorAll('#tbodyPresupuesto tr').forEach(tr => {
         const val = sel => (tr.querySelector(sel)?.value || '').trim();
         // Se omiten las filas totalmente vacías (sin código, detalle ni precio)
         if (!val('.col-codigo') && !val('.col-detalle') && !val('.col-precio') && !(tr.dataset.memo || '').trim()) return;
-        const valores = columnas.map((col, indice) => {
-          let valor = indice === columnas.length - 1
-            ? (tr.dataset.memo || '')
-            : (tr.querySelector(col[1])?.value || '');
-          if (col[1] && (importesFila.includes(col[1]) || importesPresupuesto.includes(col[1]))) {
-            const n = parseFloat(valor);
-            if (isNaN(n)) valor = '';
-            else if (importesPresupuesto.includes(col[1])) valor = formatoNumeroAR(n);
-            else valor = simboloCSV(tr.querySelector('.col-monedafila')?.value || '$') + ' ' + formatoNumeroAR(n);
-          } else if (col[1] && numericas.includes(col[1])) valor = String(valor).replace('.', ',');
-          return csvCell(valor);
-        });
-        lineas.push(valores.join(';'));
-        exportadas++;
+        filasDatos.push(columnas.map(col => {
+          if (col.tipo === 'memo') return tr.dataset.memo || '';
+          const crudo = (tr.querySelector(col.sel)?.value || '').trim();
+          if (col.tipo === 'importe' || col.tipo === 'numero') {
+            const n = parseFloat(crudo.replace(',', '.'));
+            return isNaN(n) ? null : n;
+          }
+          return crudo;
+        }));
       });
-      if (!exportadas) { mostrarToast('No hay ítems cargados para exportar.', 'alerta'); return; }
-      descargarArchivo(nombreBaseArchivo() + '.csv', '\uFEFF' + lineas.join('\r\n'), 'text/csv;charset=utf-8');
-      mostrarToast('Archivo CSV exportado (' + exportadas + ' ítem(s)).' + notaFiltros(), 'exito');
+      if (!filasDatos.length) { mostrarToast('No hay ítems cargados para exportar.', 'alerta'); return; }
+
+      const AZUL = '1F3A5F', AZUL_CLARO = '2E6DA4', FONDO_A = 'FFFFFF', FONDO_B = 'F1F5F9', BORDE = 'D5DDE8', TEXTO = '1E293B', DESTACADO = 'EAF2FA';
+      const libro = new E.Workbook();
+      libro.creator = 'Generador de Presupuestos';
+      libro.created = new Date();
+      const hoja = libro.addWorksheet('Presupuesto', { views: [{ state: 'frozen', ySplit: 1 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+      hoja.columns = columnas.map(c => ({ width: c.ancho }));
+
+      // Encabezados
+      const enc = hoja.getRow(1);
+      columnas.forEach((col, i) => {
+        const titulo = col.tituloMoneda ? col.titulo + ' (' + simboloCSV(monedaActual) + ')' : col.titulo;
+        const celda = enc.getCell(i + 1);
+        celda.value = titulo;
+        celda.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        celda.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + (col.destacado ? AZUL_CLARO : AZUL) } };
+        celda.alignment = { vertical: 'middle', horizontal: col.tipo === 'texto' || col.tipo === 'memo' ? 'left' : 'center', wrapText: true };
+        celda.border = { bottom: { style: 'medium', color: { argb: 'FF' + AZUL } } };
+      });
+      enc.height = 32;
+
+      // Filas de datos
+      filasDatos.forEach((valores, r) => {
+        const fila = hoja.getRow(r + 2);
+        const fondo = r % 2 === 0 ? FONDO_A : FONDO_B;
+        columnas.forEach((col, i) => {
+          const celda = fila.getCell(i + 1);
+          const v = valores[i];
+          celda.value = v === null || v === undefined ? null : v;
+          celda.font = { name: 'Calibri', size: 10, color: { argb: 'FF' + TEXTO }, bold: !!col.destacado };
+          celda.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + (col.destacado ? DESTACADO : fondo) } };
+          celda.border = { bottom: { style: 'thin', color: { argb: 'FF' + BORDE } } };
+          if (col.tipo === 'importe') { celda.numFmt = '#,##0.00'; celda.alignment = { vertical: 'middle', horizontal: 'right' }; }
+          else if (col.tipo === 'numero') { celda.alignment = { vertical: 'middle', horizontal: 'right' }; }
+          else if (col.tipo === 'memo') { celda.alignment = { vertical: 'middle', horizontal: 'left', wrapText: false }; celda.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF475569' } }; }
+          else { celda.alignment = { vertical: 'middle', horizontal: 'left' }; }
+        });
+        fila.height = 18;
+      });
+
+      hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columnas.length } };
+
+      const bytes = await libro.xlsx.writeBuffer();
+      descargarArchivo(nombreBaseArchivo() + '.xlsx', bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      mostrarToast('Archivo Excel exportado (' + filasDatos.length + ' ítem(s)).' + notaFiltros(), 'exito');
     }
+
     // ---- Plantilla de ejemplo para importar: CSV con los encabezados que reconoce la app ----
     function descargarPlantillaCSV() {
       cerrarDropdowns();

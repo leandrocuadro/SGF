@@ -6,6 +6,25 @@ Formato de cada entrada: versión, fecha, detalle de cambios (qué se modificó,
 
 ---
 
+## v3.6.1 (copia de trabajo, pendiente de subir) · 2026-12-23
+
+- **Exportación Excel con formato de tabla:** encabezados en color azul con texto blanco y negrita; filas alternadas en blanco y gris claro; importes alineados a la derecha con 2 decimales; Costo Neto, Precio Venta y Total Precio Venta destacados en negrita y con fondo propio; encabezado fijo y filtro automático.
+- **Memo:** ancho fijo y sin ajuste de texto, para que las notas largas no cambien el alto de las filas.
+- La biblioteca de formato (ExcelJS) se carga solo al exportar.
+
+## v3.6.0 (copia de trabajo, pendiente de subir) · 2026-12-23
+
+- **Exportar Excel (.xlsx) reemplaza a Exportar CSV:** importes y cantidades como números reales, con formato de 2 decimales. Ya no aparece el cartel de incompatibilidad de Excel al abrir el archivo.
+- Encabezados y columnas iguales al CSV. Códigos e ítems como texto. Los CSV viejos y la plantilla CSV siguen importando.
+- Pruebas: exportar, leer el archivo y reimportarlo; CSV de plantilla; paginación; reemplazo global; integral de cálculos.
+
+## v3.5.3 (copia de trabajo, pendiente de subir) · 2026-12-23
+
+- **Reemplazo global con Memo:** el campo Memo se puede reemplazar sobre las filas filtradas (texto, con confirmación y deshacer).
+- **Filtro en la columna "#":** filtra por la posición exacta de la fila. El filtro de N° Item sigue como antes (contiene).
+- **Ganancia Estimada:** se quitó la leyenda "Margen s/venta".
+- Pruebas: paginación, reemplazo global, memo, filtros y 3400 ítems, todas OK.
+
 ## v3.5.2 · 2026-12-21 (subida al repositorio)
 
 Tabla paginada para pliegos grandes.
